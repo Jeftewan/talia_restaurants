@@ -1,0 +1,11 @@
+# Cada zona del monorepo tiene un dueño exclusivo.
+# GitHub bloquea merges en estas rutas sin aprobación del owner correspondiente.
+
+/frontend/    @JuanDaB21
+/backend/     @Jeftewan
+
+# SPEC.md es contrato compartido: requiere aprobación de ambos.
+/SPEC.md      @Jeftewan @JuanDaB21
+
+# Workflows y configuración del repo: backend dev.
+/.github/     @Jeftewan

@@ -1,0 +1,200 @@
+// Talia — schema multi-tenant.
+// Toda entidad de negocio tiene `restaurant_id`. El middleware del backend
+// filtra automáticamente por el `restaurant_id` del JWT.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// Tenant
+// ============================================================
+
+model Restaurant {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  config    Json     @default("{}")
+  plan      Plan     @default(starter)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  users      User[]
+  categories Category[]
+  products   Product[]
+  tables     Table[]
+  orders     Order[]
+
+  @@map("restaurants")
+}
+
+enum Plan {
+  starter
+  pro
+  enterprise
+}
+
+// ============================================================
+// Usuarios y roles
+// ============================================================
+
+model User {
+  id           String   @id @default(cuid())
+  restaurantId String   @map("restaurant_id")
+  email        String
+  passwordHash String   @map("password_hash")
+  name         String
+  role         Role
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  ordersServed Order[]    @relation("WaiterOrders")
+
+  @@unique([restaurantId, email])
+  @@index([restaurantId])
+  @@map("users")
+}
+
+enum Role {
+  admin
+  manager
+  waiter
+  kitchen
+  bar
+  cashier
+}
+
+// ============================================================
+// Carta
+// ============================================================
+
+model Category {
+  id           String  @id @default(cuid())
+  restaurantId String  @map("restaurant_id")
+  name         String
+  displayOrder Int     @default(0) @map("display_order")
+  active       Boolean @default(true)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  products   Product[]
+
+  @@index([restaurantId])
+  @@map("categories")
+}
+
+model Product {
+  id           String    @id @default(cuid())
+  restaurantId String    @map("restaurant_id")
+  categoryId   String    @map("category_id")
+  name         String
+  description  String?
+  price        Int // centavos COP
+  imageUrl     String?   @map("image_url")
+  station      Station
+  available    Boolean   @default(true)
+  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  category   Category    @relation(fields: [categoryId], references: [id])
+  orderItems OrderItem[]
+
+  @@index([restaurantId])
+  @@index([categoryId])
+  @@map("products")
+}
+
+enum Station {
+  kitchen
+  bar
+}
+
+// ============================================================
+// Mesas
+// ============================================================
+
+model Table {
+  id           String   @id @default(cuid())
+  restaurantId String   @map("restaurant_id")
+  label        String
+  qrToken      String   @unique @map("qr_token")
+  capacity     Int?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orders     Order[]
+
+  @@index([restaurantId])
+  @@map("tables")
+}
+
+// ============================================================
+// Pedidos
+// ============================================================
+
+model Order {
+  id           String      @id @default(cuid())
+  restaurantId String      @map("restaurant_id")
+  tableId      String      @map("table_id")
+  waiterId     String?     @map("waiter_id")
+  status       OrderStatus @default(draft)
+  subtotal     Int         @default(0) // centavos
+  tip          Int         @default(0)
+  total        Int         @default(0)
+  notes        String?
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  table      Table       @relation(fields: [tableId], references: [id])
+  waiter     User?       @relation("WaiterOrders", fields: [waiterId], references: [id])
+  items      OrderItem[]
+
+  @@index([restaurantId, status])
+  @@index([tableId])
+  @@map("orders")
+}
+
+enum OrderStatus {
+  draft
+  pending_approval
+  approved
+  in_preparation
+  ready
+  delivered
+  paid
+  cancelled
+}
+
+model OrderItem {
+  id        String          @id @default(cuid())
+  orderId   String          @map("order_id")
+  productId String          @map("product_id")
+  quantity  Int
+  unitPrice Int             @map("unit_price") // snapshot
+  notes     String?
+  status    OrderItemStatus @default(pending)
+  createdAt DateTime        @default(now()) @map("created_at")
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+enum OrderItemStatus {
+  pending
+  in_preparation
+  ready
+  delivered
+}
